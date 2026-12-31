@@ -54,11 +54,13 @@ class KeyEventDecision:
 class StealthInputState:
     """Pure, unit-testable state machine guaranteeing work typing is never disrupted."""
 
-    def __init__(self, initial_mode: GameMode = GameMode.CHILL, auto_chill_on_work: bool = True) -> None:
+    def __init__(self, initial_mode: GameMode = GameMode.PLAY, auto_chill_on_work: bool = True) -> None:
         self.mode: GameMode = initial_mode
         self.auto_chill_on_work: bool = auto_chill_on_work
         self._held_keys: Set[int] = set()
         self._held_modifiers: Set[int] = set()
+        self._alt_g_latched: bool = False
+        self._boss_chord_latched: bool = False
         self._lock = threading.Lock()
 
     def set_mode(self, mode: GameMode) -> None:
@@ -66,6 +68,17 @@ class StealthInputState:
             self.mode = mode
             if mode != GameMode.PLAY:
                 self._held_keys.clear()
+
+    def sync_live_modifiers(self, ctrl: bool, shift: bool, alt: bool) -> None:
+        """Sync modifier state from OS GetAsyncKeyState so Alt+Tab never leaves modifiers stuck."""
+        with self._lock:
+            self._held_modifiers.clear()
+            if ctrl:
+                self._held_modifiers.add(VK_CONTROL)
+            if shift:
+                self._held_modifiers.add(VK_SHIFT)
+            if alt:
+                self._held_modifiers.add(VK_MENU)
 
     def get_mode(self) -> GameMode:
         with self._lock:
@@ -101,18 +114,30 @@ class StealthInputState:
                     self._held_modifiers.discard(vk)
                 return KeyEventDecision(swallow=False)
 
+            if not is_down:
+                if vk == VK_G:
+                    self._alt_g_latched = False
+                if vk == VK_SPACE:
+                    self._boss_chord_latched = False
+
             ctrl = self._is_ctrl_held()
             shift = self._is_shift_held()
             alt = self._is_alt_held()
 
             # 1. Global Boss Key: Ctrl + Shift + Space -> instant 0ms hide from ANY mode
             if is_down and vk == VK_SPACE and ctrl and shift and not alt:
+                if self._boss_chord_latched:
+                    return KeyEventDecision(swallow=True)
+                self._boss_chord_latched = True
                 self.mode = GameMode.BOSS_HIDDEN
                 self._held_keys.clear()
                 return KeyEventDecision(swallow=True, new_mode=GameMode.BOSS_HIDDEN)
 
             # 2. Global Play Toggle: Alt + G -> toggles PLAY <-> CHILL (and restores from BOSS_HIDDEN -> PLAY)
             if is_down and vk == VK_G and alt and not ctrl:
+                if self._alt_g_latched:
+                    return KeyEventDecision(swallow=True)
+                self._alt_g_latched = True
                 if self.mode == GameMode.PLAY:
                     self.mode = GameMode.CHILL
                     self._held_keys.clear()
@@ -226,13 +251,22 @@ class GlobalKeyboardController:
         user32.UnhookWindowsHookEx.argtypes = [wt.HANDLE]
         user32.UnhookWindowsHookEx.restype = wt.BOOL
 
+        user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+        user32.GetAsyncKeyState.restype = ctypes.c_short
+
         def _low_level_cb(n_code: int, w_param: int, l_param: int) -> int:
             if n_code >= 0 and l_param:
                 is_down = w_param in (WM_KEYDOWN, WM_SYSKEYDOWN)
                 is_up = w_param in (WM_KEYUP, WM_SYSKEYUP)
                 if is_down or is_up:
                     kb = ctypes.cast(l_param, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
-                    decision = self.state.handle_key(int(kb.vkCode), is_down)
+                    vk = int(kb.vkCode)
+                    if vk not in MODIFIER_VKS:
+                        ctrl_now = bool(user32.GetAsyncKeyState(VK_CONTROL) & 0x8000)
+                        shift_now = bool(user32.GetAsyncKeyState(VK_SHIFT) & 0x8000)
+                        alt_now = bool(user32.GetAsyncKeyState(VK_MENU) & 0x8000)
+                        self.state.sync_live_modifiers(ctrl_now, shift_now, alt_now)
+                    decision = self.state.handle_key(vk, is_down)
                     if decision.new_mode is not None and self._on_mode_change is not None:
                         try:
                             self._on_mode_change(decision.new_mode)

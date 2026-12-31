@@ -77,6 +77,23 @@ def test_ctrl_shift_space_boss_key_works_from_any_mode_and_work_typing_auto_paus
     assert st.get_mode() == GameMode.BOSS_HIDDEN
 
 
+def test_alt_g_key_repeat_does_not_flip_mode_back_immediately() -> None:
+    st = StealthInputState(initial_mode=GameMode.CHILL)
+    st.sync_live_modifiers(ctrl=False, shift=False, alt=True)
+    # First Alt+G switches CHILL -> PLAY
+    d1 = st.handle_key(VK_G, True)
+    assert d1.new_mode == GameMode.PLAY
+    # Key-repeat while still holding Alt+G must NOT flip back to CHILL
+    d2 = st.handle_key(VK_G, True)
+    assert d2.swallow is True
+    assert d2.new_mode is None
+    assert st.get_mode() == GameMode.PLAY
+    # Releasing G resets latch
+    st.handle_key(VK_G, False)
+    st.sync_live_modifiers(ctrl=False, shift=False, alt=False)
+    assert st.get_mode() == GameMode.PLAY
+
+
 def test_engine_config_persistence_and_boss_hidden_freezes_simulation(tmp_path: Path) -> None:
     cfg_path = tmp_path / "config.json"
     cfg = AppConfig(character=HeroCharacter.PIXEL_CAT.value, high_score=0, sound_enabled=False)

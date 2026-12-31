@@ -67,7 +67,7 @@ class TaskbarTrayController:
         mode_group.setExclusive(True)
         for act in (self.act_play, self.act_chill, self.act_boss):
             mode_group.addAction(act)
-        self.act_chill.setChecked(True)
+        self.act_play.setChecked(True)
 
         self.act_play.triggered.connect(lambda: self.overlay.set_mode_from_ui(GameMode.PLAY))
         self.act_chill.triggered.connect(lambda: self.overlay.set_mode_from_ui(GameMode.CHILL))

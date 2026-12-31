@@ -63,8 +63,8 @@ class TaskbarRenderer:
         # 3. Particles & floating score popups
         self._draw_particles_and_popups(painter, engine)
 
-        # 4. Ultra-minimal stealth HUD (PLAY mode only, hidden when stealth_hud=True)
-        if engine.mode == GameMode.PLAY and not engine.config.stealth_hud:
+        # 4. Ultra-minimal stealth HUD (hidden when stealth_hud=True)
+        if not engine.config.stealth_hud:
             self._draw_hud(painter, engine)
 
     def _draw_taskbar_block_accents(self, painter: QPainter, engine: TaskbarGameEngine) -> None:
@@ -201,16 +201,33 @@ class TaskbarRenderer:
 
     def _draw_hud(self, painter: QPainter, engine: TaskbarGameEngine) -> None:
         # Ultra-compact pill parked just left of the System Tray clock
-        hud_w = 248.0
+        if engine.mode == GameMode.CHILL:
+            hud_w = 186.0
+            hud_h = 20.0
+            x = max(8.0, engine.snapshot.play_right - hud_w - 6.0)
+            y = 10.0
+            painter.fillRect(QRectF(x, y, hud_w, hud_h), QColor(15, 23, 42, 145))
+            painter.setPen(QPen(QColor(148, 163, 184, 130), 1))
+            painter.drawRect(QRectF(x, y, hud_w, hud_h))
+            painter.setFont(self._hud_font)
+            painter.setPen(QColor("#CBD5E1"))
+            painter.drawText(
+                QRectF(x + 6, y, hud_w - 12, hud_h),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                "CHILL | Alt+G: Play",
+            )
+            return
+
+        hud_w = 296.0
         hud_h = 22.0
         x = max(8.0, engine.snapshot.play_right - hud_w - 6.0)
         y = 8.0
-        painter.fillRect(QRectF(x, y, hud_w, hud_h), QColor(15, 23, 42, 185))
-        painter.setPen(QPen(QColor(56, 189, 248, 175), 1))
+        painter.fillRect(QRectF(x, y, hud_w, hud_h), QColor(15, 23, 42, 195))
+        painter.setPen(QPen(QColor(56, 189, 248, 190), 1))
         painter.drawRect(QRectF(x, y, hud_w, hud_h))
 
         painter.setFont(self._hud_font)
         painter.setPen(QColor("#F8FAFC"))
         combo_txt = f" x{engine.combo}" if engine.combo > 1 else ""
-        label = f"SCORE {engine.score:04d}{combo_txt} | HI {engine.high_score:04d} | Esc:Hide"
+        label = f"PLAY {engine.score:04d}{combo_txt} | HI {engine.high_score:04d} | ←→/Space | Esc"
         painter.drawText(QRectF(x + 6, y, hud_w - 12, hud_h), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, label)

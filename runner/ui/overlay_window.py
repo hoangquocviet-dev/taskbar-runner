@@ -48,10 +48,11 @@ class TaskbarOverlayWindow(QWidget):
         self.scanner = TaskbarScanner(self._screen_w, self._screen_h, dpr=self._dpr, overlay_height=self._overlay_h)
         self.guard = ScreenGuard(own_hwnd=0)
         self.input_state = StealthInputState(
-            initial_mode=GameMode.CHILL,
+            initial_mode=GameMode.PLAY,
             auto_chill_on_work=config.auto_chill_on_work,
         )
         self.engine = TaskbarGameEngine(config=config, initial_snapshot=self.scanner.get_snapshot())
+        self.engine.set_mode(GameMode.PLAY)
         self.renderer = TaskbarRenderer()
 
         self._keyboard = GlobalKeyboardController(
@@ -66,6 +67,7 @@ class TaskbarOverlayWindow(QWidget):
         self._fullscreen_hidden = False
         self._popup_dimmed = False
         self._last_fg_hwnd = 0
+        self._play_grace_until = time.monotonic() + 2.0
 
         self.mode_changed.connect(self._apply_mode_on_ui_thread)
 
@@ -114,7 +116,9 @@ class TaskbarOverlayWindow(QWidget):
                 set_overlay_window_flags(hwnd, click_through=True)
                 assert_topmost(hwnd)
             if mode == GameMode.PLAY:
-                self._last_fg_hwnd = self.guard.get_foreground_hwnd()
+                # 1.8s grace period so closing a tray menu / Shell_TrayWnd focus flash never kicks user back to CHILL
+                self._play_grace_until = time.monotonic() + 1.8
+                self._last_fg_hwnd = 0
 
     def set_character(self, char: HeroCharacter) -> None:
         self.engine.set_character(char)
@@ -181,14 +185,17 @@ class TaskbarOverlayWindow(QWidget):
                     self._popup_dimmed = popup
                     self.setWindowOpacity(0.18 if popup else 1.0)
 
-                # If user clicked into a new work window while playing, release keyboard smoothly
+                # If user intentionally switched to a different work window after the grace period, release keyboard cleanly
                 if self.engine.mode == GameMode.PLAY and self.config.auto_chill_on_work:
                     fg = self.guard.get_foreground_hwnd()
-                    if fg and self._last_fg_hwnd and fg != self._last_fg_hwnd:
-                        self._last_fg_hwnd = fg
-                        self.set_mode_from_ui(GameMode.CHILL)
-                        return
-                    if fg:
+                    if now < self._play_grace_until:
+                        if fg and not self.guard.is_shell_or_tray_hwnd(fg):
+                            self._last_fg_hwnd = fg
+                    elif fg and not self.guard.is_shell_or_tray_hwnd(fg):
+                        if self._last_fg_hwnd and fg != self._last_fg_hwnd:
+                            self._last_fg_hwnd = fg
+                            self.set_mode_from_ui(GameMode.CHILL)
+                            return
                         self._last_fg_hwnd = fg
 
                 self._topmost_accum += 0.25

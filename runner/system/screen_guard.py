@@ -91,6 +91,23 @@ class ScreenGuard:
         except Exception:
             return 0
 
+    def is_shell_or_tray_hwnd(self, hwnd: int) -> bool:
+        """Return True if hwnd belongs to Windows taskbar, tray popup, or our own Qt popup menu."""
+        if not hwnd or hwnd == self.own_hwnd or win32gui is None:
+            return True
+        try:
+            cls = win32gui.GetClassName(hwnd) or ""
+            return cls in {
+                "Shell_TrayWnd",
+                "Shell_SecondaryTrayWnd",
+                "NotifyIconOverflowWindow",
+                "TopLevelWindowForOverflowXamlIsland",
+                "TaskListThumbnailWnd",
+                "Qt682QWindowPopupDropShadowSaveBits",
+            } or cls.startswith("Qt6")
+        except Exception:
+            return False
+
     def get_primary_physical_rect(self) -> Rect:
         try:
             user32 = ctypes.windll.user32

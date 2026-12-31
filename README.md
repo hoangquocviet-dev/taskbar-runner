@@ -27,8 +27,8 @@ Game **platformer 2D pixel-art** siêu nhẹ, mã nguồn mở, chạy ngay trê
 ## Tải về & Chơi ngay (Không cần cài Python)
 
 1. Vào trang [**Releases**](https://github.com/hoangquocviet-dev/taskbar-runner/releases/latest) và tải file **`TaskbarRunner.exe`**.
-2. Bấm đúp chạy **`TaskbarRunner.exe`** — nhân vật sẽ xuất hiện ngay trên thanh Taskbar ở chế độ *Chill Mode*.
-3. Bấm **`Alt + G`** để bắt đầu chơi!
+2. Bấm đúp chạy **`TaskbarRunner.exe`** — nhân vật sẽ xuất hiện ngay trên thanh Taskbar ở **Play Mode** (sẵn sàng di chuyển ngay bằng `← / → / Space` hoặc `A / D / W`).
+3. Bấm **`Alt + G`** để chuyển sang **Chill Mode** (tự đi dạo/ngủ gật lúc làm việc), hoặc bấm **`Esc`** để ẩn ngay 0ms!
 
 ---
 
