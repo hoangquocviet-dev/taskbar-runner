@@ -1,53 +1,53 @@
 # Taskbar Runner
 
-A lightweight, open-source **2D pixel-art platformer that lives directly on your Windows 10/11 Taskbar** — turning your real pinned and open apps (Chrome, VS Code, Zalo, Terminal, Explorer...) into interactive platforms, spring bounce pads, and bonus events in real time, complete with a **0ms Boss Key** for office breaks.
+Game **platformer 2D pixel-art** siêu nhẹ, mã nguồn mở, chạy ngay trên **thanh Taskbar của Windows 10/11** — biến chính các ứng dụng đang ghim & đang mở của bạn (Chrome, VS Code, Zalo, Terminal, Explorer...) thành bệ nhảy, bệ lò xo và điểm thưởng theo thời gian thực, kèm phím **Boss Key ẩn trong 0ms** khi sếp đi qua.
 
-100% original pixel art & chiptune sound effects. Zero servers, zero telemetry, zero ads, MIT licensed.
-
----
-
-## Features
-
-- **Your Real Taskbar Apps = The Game Level:**
-  - **Pinned Apps** → solid jumpable blocks right at their live screen coordinates.
-  - **Running Apps** → cyan **Bounce Pads** that launch you higher to grab floating coins & coffee cups.
-  - **Active Focused App** → golden **Home / Checkpoint** where your hero strolls and naps in *Chill Mode*.
-  - **Unread Notifications (Zalo / Teams / Slack / Discord)** → triggers a **Ping Bonus!** with bonus coffee & a mini *Deadline* enemy to stomp.
-  - **Live Layout Sync** → handles Windows 11 centered taskbar shifts and app open/close smoothly without glitching or covering your system clock.
-- **Work-Safe Stealth Design:**
-  - **100% Click-Through Overlay:** clicking Start, Chrome, VS Code, or System Tray icons passes straight through to Windows normally.
-  - **0ms Boss Key (`Esc` in Play Mode, or `Ctrl + Shift + Space` anytime):** instantly vanishes the game, pauses simulation, mutes audio, and switches the tray icon to a neutral gray dot.
-  - **Auto-Pause on Work:** starts in *Chill Mode* (zero key capture). In *Play Mode*, typing normal letters, pressing shortcuts (`Ctrl+C`, `Alt+Tab`), or switching apps automatically releases the keyboard back to your work.
-  - **Auto-Hide on Fullscreen & Dim on Taskbar Previews:** stays completely out of the way during presentations, videos, or taskbar hover thumbnails.
-  - **Muted by Default:** optional 8-bit chiptune SFX can be toggled from the system tray.
-- **2 Selectable Original Heroes:** switch 1-click from the System Tray between **Pixel Cat** and **Pixel Dev**.
+100% hình ảnh pixel & âm thanh 8-bit tự thiết kế gốc. Không cần server, không thu thập dữ liệu, không quảng cáo, miễn phí hoàn toàn theo giấy phép MIT.
 
 ---
 
-## Quick Start (Download `.exe`)
+## Tính năng nổi bật
 
-1. Go to [**Releases**](https://github.com/hoangquocviet-dev/taskbar-runner/releases/latest) and download **`TaskbarRunner.exe`**.
-2. Double-click **`TaskbarRunner.exe`** — your hero appears right on your Windows Taskbar in *Chill Mode*.
-3. Press **`Alt + G`** to start playing!
+- **Biến chính ứng dụng trên Taskbar thành màn chơi:**
+  - **App đang ghim (chưa mở):** thành **bệ gạch** nằm khớp đúng tọa độ icon thật để nhảy lên đứng.
+  - **App đang chạy:** thành **bệ lò xo viền xanh** giúp nhân vật nảy cao hơn để ăn xu & cốc cà phê trên cao.
+  - **App đang dùng (Active):** thành **trạm nghỉ viền vàng** — ở chế độ *Chill*, nhân vật tự chạy về ngồi ngủ gật trên nóc app bạn đang làm việc.
+  - **App có thông báo mới (Zalo / Teams / Slack / Discord):** kích hoạt sự kiện **PING BONUS!** kèm cốc cà phê thưởng & quái mini *Deadline* để đạp lấy combo.
+  - **Tự đồng bộ bố cục thật:** hỗ trợ cả Taskbar Windows 11 căn giữa (tự trượt theo mượt mà khi bạn mở/đóng app) lẫn Windows 10 căn trái, luôn giữ trống khu vực đồng hồ System Tray.
+- **Thiết kế kín đáo — không làm ảnh hưởng công việc:**
+  - **Xuyên chuột 100% (Click-Through):** bấm vào nút Start, Chrome, VS Code, Zalo hay khay đồng hồ vẫn hoạt động hoàn toàn bình thường.
+  - **Boss Key ẩn tức thì 0ms (`Esc` khi đang chơi, hoặc `Ctrl + Shift + Space` mọi lúc):** ẩn sạch game ngay lập tức, tạm dừng vòng lặp, tắt tiếng và đổi icon khay hệ thống sang chấm xám trung tính.
+  - **Tự nhả phím khi quay lại làm việc:** mặc định mở ở *Chill Mode* (không bắt bất kỳ phím nào). Khi đang ở *Play Mode*, chỉ cần bạn gõ chữ bình thường, bấm phím tắt (`Ctrl+C`, `Alt+Tab`) hoặc chuyển sang cửa sổ khác → game tự tạm dừng và trả lại bàn phím 100%.
+  - **Tự ẩn khi bật Fullscreen & tự làm mờ khi xem trước Taskbar:** không che slide trình chiếu, video toàn màn hình hay khung xem trước cửa sổ.
+  - **Mặc định tắt tiếng:** hiệu ứng âm thanh 8-bit có thể bật/tắt tùy ý ở khay hệ thống.
+- **2 nhân vật pixel gốc đổi nhanh 1-click:** **🐱 Pixel Cat (Mèo Pixel)** và **💻 Pixel Dev (Dev Văn Phòng)**.
 
 ---
 
-## Controls
+## Tải về & Chơi ngay (Không cần cài Python)
 
-| Key / Action | What It Does |
+1. Vào trang [**Releases**](https://github.com/hoangquocviet-dev/taskbar-runner/releases/latest) và tải file **`TaskbarRunner.exe`**.
+2. Bấm đúp chạy **`TaskbarRunner.exe`** — nhân vật sẽ xuất hiện ngay trên thanh Taskbar ở chế độ *Chill Mode*.
+3. Bấm **`Alt + G`** để bắt đầu chơi!
+
+---
+
+## Phím điều khiển
+
+| Phím / Thao tác | Chức năng |
 |---|---|
-| **`Alt + G`** | Toggle **Play Mode** ↔ **Chill Mode** (also restores from Boss Hide) |
-| **`←` / `→`** or **`A` / `D`** | Move left / right *(Play Mode only)* |
-| **`Space` / `↑` / `W`** | Jump — tap for short hop, hold for high jump *(Play Mode only)* |
-| **`Esc`** | **0ms Boss Key** instant hide *(Play Mode)* |
-| **`Ctrl + Shift + Space`** | **Global 0ms Boss Key** instant hide *(works from any mode)* |
-| **System Tray Icon** | Left-click to toggle Play/Chill; right-click to switch hero, toggle sound, stealth HUD, or quit |
+| **`Alt + G`** | Bật / tắt **Play Mode** ↔ **Chill Mode** (cũng dùng để hiện lại sau khi bấm Boss Key) |
+| **`←` / `→`** hoặc **`A` / `D`** | Di chuyển trái / phải *(chỉ hoạt động trong Play Mode)* |
+| **`Space` / `↑` / `W`** | Nhảy — bấm nhẹ nhảy thấp, giữ phím nhảy cao *(chỉ hoạt động trong Play Mode)* |
+| **`Esc`** | **Boss Key ẩn 0ms** *(khi đang ở Play Mode)* |
+| **`Ctrl + Shift + Space`** | **Boss Key toàn cục 0ms** *(ẩn tức thì ở mọi chế độ)* |
+| **Icon ở khay hệ thống (System Tray)** | Click trái để chuyển Play/Chill; click phải để đổi nhân vật, bật/tắt âm thanh, bật Stealth HUD (ẩn bảng điểm), hoặc thoát |
 
 ---
 
-## Run from Source (Developers)
+## Chạy từ mã nguồn (Dành cho lập trình viên)
 
-Requirements: Windows 10/11, Python 3.11+
+Yêu cầu: Windows 10/11, Python 3.11+
 
 ```bash
 git clone https://github.com/hoangquocviet-dev/taskbar-runner.git
@@ -58,13 +58,13 @@ pip install -r requirements-dev.txt
 python main.py
 ```
 
-Run tests:
+Chạy bộ unit test:
 
 ```bash
-pytest -v
+python -m pytest -v
 ```
 
-Build standalone `.exe`:
+Tự đóng gói file `.exe` độc lập:
 
 ```bash
 pyinstaller --noconfirm --clean TaskbarRunner.spec
@@ -72,6 +72,6 @@ pyinstaller --noconfirm --clean TaskbarRunner.spec
 
 ---
 
-## License
+## Giấy phép
 
-[MIT License](LICENSE) — free to use, modify, and share.
+Phát hành theo [MIT License](LICENSE) — hoàn toàn miễn phí để sử dụng, chỉnh sửa và chia sẻ. Nếu thấy vui bạn cho repo xin 1 ⭐ để theo dõi các bản cập nhật mới nhé!
