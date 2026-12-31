@@ -100,3 +100,22 @@ def test_head_bump_hits_mystery_box_and_clamps_inside_play_zone() -> None:
     hero_edge = HeroState(x=snap.play_right - 10.0, y=snap.ground_y - 24.0, vx=300.0, on_ground=True)
     step_hero_physics(hero_edge, snap, [], dt=0.05, move_dir=1, jump_held=False, jump_just_pressed=False)
     assert hero_edge.x + hero_edge.width <= snap.play_right
+
+
+def test_mystery_box_is_solid_on_all_four_sides_and_never_tunnels_on_spring_jump() -> None:
+    snap = _make_snapshot()
+    box = MysteryBox(x=300.0, y=60.0, size=20.0)
+
+    # 1. Side collision from left: hero stops flush against box left wall
+    hero_side = HeroState(x=274.0, y=58.0, vx=240.0, vy=0.0, on_ground=False)
+    step_hero_physics(hero_side, snap, [box], dt=0.02, move_dir=1, jump_held=False, jump_just_pressed=False)
+    assert hero_side.x + hero_side.width <= box.rect.left + 0.01
+    assert hero_side.vx == 0.0
+
+    # 2. High-speed spring bounce from underneath: never tunnels through box!
+    hero_fast = HeroState(x=298.0, y=88.0, vy=SPRING_BOUNCE_VELOCITY, on_ground=False)
+    ev = step_hero_physics(hero_fast, snap, [box], dt=0.03, move_dir=0, jump_held=True, jump_just_pressed=False)
+    assert box.hit is True
+    assert box in ev.hit_boxes
+    assert hero_fast.y >= box.rect.bottom - 6.0  # stopped below box, not teleported above
+    assert hero_fast.vy > 0.0

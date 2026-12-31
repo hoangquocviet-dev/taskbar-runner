@@ -107,6 +107,18 @@ def step_hero_physics(
         hero.x = max_x
         hero.vx = 0.0
 
+    # Solid horizontal (left/right wall) collision against floating '?' Mystery Boxes
+    for box in boxes:
+        b_rect = box.rect
+        if (hero.y + hero.height) > b_rect.top + 3.0 and hero.y < b_rect.bottom - 3.0:
+            if hero.x + hero.width > b_rect.left and hero.x < b_rect.right:
+                if hero.vx > 0.0:
+                    hero.x = b_rect.left - hero.width
+                    hero.vx = 0.0
+                elif hero.vx < 0.0:
+                    hero.x = b_rect.right
+                    hero.vx = 0.0
+
     # Integrate vertical & keep inside overlay ceiling
     hero.y += hero.vy * dt
     if hero.y < 6.0:
@@ -114,41 +126,43 @@ def step_hero_physics(
         if hero.vy < 0.0:
             hero.vy = 0.0
 
-    # Head-bump check against floating '?' Mystery Boxes
+    # Solid swept head-bump check against floating '?' Mystery Boxes (even at high spring bounce speeds)
     if hero.vy < 0.0:
         h_rect = hero.rect
         for box in boxes:
             b_rect = box.rect
             if (
-                h_rect.right > b_rect.left + 3.0
-                and h_rect.left < b_rect.right - 3.0
-                and prev_top >= b_rect.bottom - 5.0
+                h_rect.right > b_rect.left + 2.0
+                and h_rect.left < b_rect.right - 2.0
+                and prev_top >= b_rect.top
                 and h_rect.top <= b_rect.bottom
+                and h_rect.bottom > b_rect.top
             ):
                 hero.y = b_rect.bottom
-                hero.vy = 45.0
+                hero.vy = 60.0
+                box.bump_timer = 1.0
                 if not box.hit:
                     box.hit = True
-                    box.bump_timer = 1.0
                     events.hit_boxes.append(box)
                 break
 
-    # Landing resolution: one-way platforms (running/pinned taskbar icons + mystery boxes) & taskbar ground
+    # Landing resolution: solid top of '?' Mystery Boxes, one-way Taskbar app icons, and taskbar ground
     hero.on_ground = False
     hero.standing_block_id = None
     cur_bottom = hero.y + hero.height
-    hero_left = hero.x + 3.0
-    hero_right = hero.x + hero.width - 3.0
+    hero_left = hero.x + 2.0
+    hero_right = hero.x + hero.width - 2.0
 
     if hero.vy >= 0.0:
-        # 1. Check landing on top of floating mystery boxes
+        # 1. Check landing on top of floating mystery boxes (swept so fast falls never tunnel through)
         for box in boxes:
             b_rect = box.rect
             if (
                 hero_right > b_rect.left + 2.0
                 and hero_left < b_rect.right - 2.0
-                and prev_bottom <= b_rect.top + 6.0
+                and prev_bottom <= b_rect.bottom
                 and cur_bottom >= b_rect.top
+                and hero.y < b_rect.top
             ):
                 hero.y = b_rect.top - hero.height
                 hero.vy = 0.0
