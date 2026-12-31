@@ -218,7 +218,7 @@ class TaskbarRenderer:
             )
             return
 
-        hud_w = 296.0
+        hud_w = 316.0
         hud_h = 22.0
         x = max(8.0, engine.snapshot.play_right - hud_w - 6.0)
         y = 8.0
@@ -229,5 +229,8 @@ class TaskbarRenderer:
         painter.setFont(self._hud_font)
         painter.setPen(QColor("#F8FAFC"))
         combo_txt = f" x{engine.combo}" if engine.combo > 1 else ""
-        label = f"PLAY {engine.score:04d}{combo_txt} | HI {engine.high_score:04d} | ←→/Space | Esc"
+        label = (
+            f"S{engine.stage} | XU {engine.stage_coins_collected}/{engine.stage_coins_total}"
+            f" | {engine.score:04d}{combo_txt} | HI {engine.high_score:04d} | Esc"
+        )
         painter.drawText(QRectF(x + 6, y, hud_w - 12, hud_h), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, label)

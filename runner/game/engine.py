@@ -42,6 +42,9 @@ class TaskbarGameEngine:
 
         self.mode: GameMode = GameMode.CHILL
         self.character: HeroCharacter = HeroCharacter(config.character)
+        self.stage: int = 1
+        self.stage_coins_total: int = 0
+        self.stage_coins_collected: int = 0
         self.score: int = 0
         self.combo: int = 0
         self.high_score: int = int(config.high_score)
@@ -56,9 +59,8 @@ class TaskbarGameEngine:
         self.particles: List[Particle] = []
         self.popups: List[FloatingText] = []
 
-        self._coin_spawn_timer: float = 0.8
-        self._enemy_spawn_timer: float = 2.4
-        self._box_refresh_timer: float = 1.0
+        self._stage_initialized: bool = False
+        self._stage_clear_timer: float = 0.0
         self._pending_jump_edge: bool = False
         self._time: float = 0.0
 
@@ -78,16 +80,13 @@ class TaskbarGameEngine:
         self.mode = mode
         self._pending_jump_edge = False
         if mode == GameMode.PLAY:
-            # Ensure playable collectibles exist immediately upon entering PLAY
-            if len(self.coins) < 4:
-                self._spawn_coin_cluster()
-            if len(self.boxes) == 0:
-                self._refresh_mystery_boxes()
-            self._spawn_popup(self.hero.x, self.hero.y - 12.0, "PLAY!", "#5CE1E6")
+            if not self._stage_initialized:
+                self._setup_stage(self.stage)
+            else:
+                self._spawn_popup(self.hero.x, self.hero.y - 12.0, f"STAGE {self.stage}!", "#5CE1E6")
         elif mode == GameMode.CHILL:
             self.hero.vx = 0.0
             self.hero.chill_timer = 1.8
-            self.enemies.clear()
         elif mode == GameMode.BOSS_HIDDEN:
             self.hero.vx = 0.0
             self.hero.vy = 0.0
@@ -238,8 +237,16 @@ class TaskbarGameEngine:
             self._spawn_particles(box.x + box.size * 0.5, box.y, "#FBBF24", count=10)
             bonus = 25 + min(50, self.combo * 5)
             self._add_score(bonus, box.x, box.y - 10.0, f"+{bonus} BONUS", "#FBBF24")
-            # Pop a bonus coffee cup above the box
-            self.coins.append(CoinEntity(x=box.x + box.size * 0.5, y=max(18.0, box.y - 22.0), value=20, kind="coffee"))
+            # Pop a bonus coffee cup above the box (optional extra points, doesn't block stage clear)
+            self.coins.append(
+                CoinEntity(
+                    x=box.x + box.size * 0.5,
+                    y=max(18.0, box.y - 22.0),
+                    value=20,
+                    kind="coffee",
+                    is_stage_coin=False,
+                )
+            )
 
         # Update mystery box bump timers
         for box in self.boxes:
@@ -252,6 +259,8 @@ class TaskbarGameEngine:
             coin.bob_phase += dt * 4.5
             if not coin.collected and h_rect.intersects(coin.rect):
                 coin.collected = True
+                if coin.is_stage_coin:
+                    self.stage_coins_collected += 1
                 self.sfx.play("coin")
                 color = "#FDE047" if coin.kind == "coin" else "#F97316"
                 self._spawn_particles(coin.x, coin.y, color, count=6)
@@ -300,75 +309,128 @@ class TaskbarGameEngine:
 
         self.enemies = [e for e in self.enemies if e.alive or e.squish_timer > 0.0]
 
-        # Spawners
-        self._coin_spawn_timer -= dt
-        if self._coin_spawn_timer <= 0.0:
-            if len(self.coins) < 8:
-                self._spawn_coin_cluster()
-            self._coin_spawn_timer = random.uniform(3.2, 5.5)
+        # Stage progression: ONLY advance to the next stage once ALL stage coins are collected!
+        if self._stage_clear_timer > 0.0:
+            self._stage_clear_timer -= dt
+            if self._stage_clear_timer <= 0.0:
+                self.stage += 1
+                self._setup_stage(self.stage)
+        elif self._stage_initialized and self.remaining_stage_coins() == 0:
+            clear_bonus = 50 * self.stage
+            self.sfx.play("clear")
+            self._add_score(
+                clear_bonus,
+                max(self.snapshot.play_left + 20.0, self.hero.x - 36.0),
+                max(22.0, self.hero.y - 20.0),
+                f"STAGE {self.stage} CLEAR! +{clear_bonus}",
+                "#4ADE80",
+            )
+            self._spawn_particles(self.hero.x + self.hero.width * 0.5, self.hero.y, "#4ADE80", count=14)
+            self._spawn_particles(self.hero.x + self.hero.width * 0.5, self.hero.y, "#FACC15", count=12)
+            self.enemies.clear()
+            self._stage_clear_timer = 1.35
 
-        self._enemy_spawn_timer -= dt
-        if self._enemy_spawn_timer <= 0.0:
-            alive_count = sum(1 for e in self.enemies if e.alive)
-            if alive_count < 3:
-                self._spawn_enemy()
-            self._enemy_spawn_timer = random.uniform(4.0, 6.8)
+    def remaining_stage_coins(self) -> int:
+        return sum(1 for c in self.coins if c.is_stage_coin and not c.collected)
 
-        self._box_refresh_timer -= dt
-        if self._box_refresh_timer <= 0.0:
-            if len([b for b in self.boxes if not b.hit]) < 2:
-                self._refresh_mystery_boxes()
-            self._box_refresh_timer = 8.0
+    def _setup_stage(self, stage_num: int) -> None:
+        """Build a complete, clearable stage across the live taskbar (coins + '?' boxes + enemies)."""
+        self._stage_initialized = True
+        self._stage_clear_timer = 0.0
+        self.coins.clear()
+        self.boxes.clear()
+        self.enemies.clear()
 
-    def _spawn_coin_cluster(self) -> None:
-        span_l = self.snapshot.play_left + 32.0
-        span_r = max(span_l + 60.0, self.snapshot.play_right - 48.0)
-        # Prefer spawning arcs right above real app blocks if available
-        if self.snapshot.blocks and random.random() < 0.7:
-            blk = random.choice(self.snapshot.blocks)
-            cx = blk.rect.cx
-            base_y = max(24.0, blk.rect.top - 48.0)
-        else:
-            cx = random.uniform(span_l, span_r)
-            base_y = max(28.0, self.snapshot.ground_y - random.uniform(52.0, 88.0))
+        span_l = self.snapshot.play_left + 36.0
+        span_r = max(span_l + 120.0, self.snapshot.play_right - 48.0)
+        span_w = span_r - span_l
 
-        for i in (-1, 0, 1):
-            x = max(span_l, min(span_r, cx + i * 22.0))
-            y = max(18.0, base_y - (10.0 if i == 0 else 0.0))
-            self.coins.append(CoinEntity(x=x, y=y, value=10, bob_phase=random.uniform(0.0, 6.28)))
-
-    def _spawn_enemy(self) -> None:
-        # Spawn away from the hero so it never feels unfair
-        play_mid = (self.snapshot.play_left + self.snapshot.play_right) * 0.5
-        if self.hero.x < play_mid:
-            x = max(self.snapshot.play_left + 40.0, self.snapshot.play_right - 56.0)
-            vx = -random.uniform(58.0, 92.0)
-        else:
-            x = self.snapshot.play_left + 24.0
-            vx = random.uniform(58.0, 92.0)
-        kind = "deadline" if random.random() < 0.30 else "bug"
-        self.enemies.append(EnemyEntity(x=x, y=self.snapshot.ground_y - 18.0, vx=vx, kind=kind))
-
-    def _refresh_mystery_boxes(self) -> None:
-        # Place up to 3 '?' boxes neatly above real taskbar app icons
-        self.boxes = [b for b in self.boxes if not b.hit]
-        candidates = [b for b in self.snapshot.blocks if b.kind != PlatformKind.SYSTEM_PAD]
-        random.shuffle(candidates)
-        for blk in candidates:
-            if len(self.boxes) >= 3:
+        # 1. Place '?' Mystery Boxes above real taskbar app icons (or evenly spaced if none)
+        box_count = min(4, 2 + (stage_num // 2))
+        app_candidates = [b for b in self.snapshot.blocks if b.kind != PlatformKind.SYSTEM_PAD]
+        random.shuffle(app_candidates)
+        for blk in app_candidates:
+            if len(self.boxes) >= box_count:
                 break
-            bx = blk.rect.cx - 10.0
-            by = max(24.0, blk.rect.top - 58.0)
-            if any(abs(existing.x - bx) < 75.0 for existing in self.boxes):
+            bx = max(span_l, min(span_r - 24.0, blk.rect.cx - 10.0))
+            by = max(32.0, blk.rect.top - 52.0)
+            if any(abs(existing.x - bx) < 88.0 for existing in self.boxes):
                 continue
             self.boxes.append(MysteryBox(x=bx, y=by, source_block_id=blk.block_id))
+
+        while len(self.boxes) < min(box_count, 3):
+            idx = len(self.boxes) + 1
+            bx = span_l + span_w * (idx / (min(box_count, 3) + 1))
+            by = max(34.0, self.snapshot.ground_y - 76.0)
+            if not any(abs(existing.x - bx) < 75.0 for existing in self.boxes):
+                self.boxes.append(MysteryBox(x=bx, y=by))
+            else:
+                break
+
+        # 2. Place exact set of reachable stage coins spread cleanly across the taskbar
+        coin_count = min(14, 5 + stage_num * 2)
+        for i in range(coin_count):
+            frac = (i + 0.5) / coin_count
+            cx = span_l + frac * span_w + random.uniform(-14.0, 14.0)
+            cx = max(span_l, min(span_r, cx))
+            # Alternate between ground-jump height and slightly higher arc over app icons (always reachable!)
+            if i % 3 == 1:
+                cy = max(46.0, self.snapshot.ground_y - 68.0)
+            else:
+                cy = max(62.0, self.snapshot.ground_y - 36.0)
+            # Nudge coin slightly if it overlaps a solid '?' box
+            for box in self.boxes:
+                if box.x - 10.0 <= cx <= box.x + box.size + 10.0 and box.y - 10.0 <= cy <= box.y + box.size + 10.0:
+                    cy = max(20.0, box.y - 16.0)
+            self.coins.append(
+                CoinEntity(
+                    x=cx,
+                    y=cy,
+                    value=10,
+                    bob_phase=i * 0.65,
+                    kind="coin",
+                    is_stage_coin=True,
+                )
+            )
+
+        self.stage_coins_total = len(self.coins)
+        self.stage_coins_collected = 0
+
+        # 3. Spawn patrolling Bugs & Deadlines safely away from the hero
+        enemy_count = min(5, 1 + stage_num)
+        base_speed = min(128.0, 56.0 + stage_num * 9.0)
+        for i in range(enemy_count):
+            for _attempt in range(10):
+                ex = random.uniform(span_l, span_r - 20.0)
+                if abs(ex - self.hero.x) >= 130.0:
+                    break
+            else:
+                ex = span_r - 36.0 if self.hero.x < (span_l + span_r) * 0.5 else span_l + 16.0
+            vx = random.choice((-1.0, 1.0)) * random.uniform(base_speed * 0.85, base_speed * 1.15)
+            kind = "deadline" if (i % 3 == 2) else "bug"
+            self.enemies.append(EnemyEntity(x=ex, y=self.snapshot.ground_y - 18.0, vx=vx, kind=kind))
+
+        self._spawn_popup(
+            max(span_l, self.hero.x - 14.0),
+            max(22.0, self.hero.y - 18.0),
+            f"STAGE {stage_num}",
+            "#5CE1E6",
+        )
 
     def _spawn_alert_event(self, blk: AppBlock) -> None:
         """Spawn a bonus ping event directly over a newly notified app (Zalo/Teams/Slack)."""
         self._spawn_popup(blk.rect.cx - 18.0, max(16.0, blk.rect.top - 26.0), "PING BONUS!", "#FB7185")
         self._spawn_particles(blk.rect.cx, blk.rect.top, "#FB7185", count=10)
-        self.coins.append(CoinEntity(x=blk.rect.cx, y=max(20.0, blk.rect.top - 42.0), value=30, kind="coffee"))
-        if sum(1 for e in self.enemies if e.alive) < 4:
+        self.coins.append(
+            CoinEntity(
+                x=blk.rect.cx,
+                y=max(20.0, blk.rect.top - 42.0),
+                value=30,
+                kind="coffee",
+                is_stage_coin=False,
+            )
+        )
+        if sum(1 for e in self.enemies if e.alive) < 5:
             self.enemies.append(
                 EnemyEntity(
                     x=max(self.snapshot.play_left + 12.0, blk.rect.cx - 10.0),

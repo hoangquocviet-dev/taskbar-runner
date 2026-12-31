@@ -45,6 +45,7 @@ class ChiptuneSfx:
             "coin": _synth_square_wav([(987.8, 0.045), (1318.5, 0.085)]),
             "stomp": _synth_square_wav([(261.6, 0.04), (392.0, 0.055)]),
             "box": _synth_square_wav([(523.3, 0.04), (659.3, 0.04), (784.0, 0.06)]),
+            "clear": _synth_square_wav([(523.3, 0.05), (659.3, 0.05), (784.0, 0.05), (1046.5, 0.11)]),
             "hurt": _synth_square_wav([(220.0, 0.06), (164.8, 0.09)]),
         }
 

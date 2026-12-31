@@ -149,6 +149,7 @@ class CoinEntity:
     value: int = 10
     bob_phase: float = 0.0
     kind: str = "coin"  # "coin" or "coffee"
+    is_stage_coin: bool = True  # Must collect all stage coins to advance to next stage
     collected: bool = False
 
     @property
