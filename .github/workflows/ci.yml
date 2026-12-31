@@ -21,4 +21,4 @@ jobs:
       - name: Compile syntax check
         run: python -m compileall -q main.py runner tests
       - name: Run unit tests
-        run: pytest -q
+        run: python -m pytest -q
