@@ -1,0 +1,197 @@
+"""2D platformer physics tuned for smooth, snappy jumping across Windows Taskbar icons."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import List, Optional
+
+from runner.game.world_types import AppBlock, HeroState, MysteryBox, PlatformKind, TaskbarSnapshot
+
+
+GRAVITY = 1320.0
+MAX_FALL_SPEED = 560.0
+MOVE_ACCEL = 1950.0
+AIR_ACCEL = 1350.0
+GROUND_FRICTION = 1750.0
+AIR_DRAG = 420.0
+MAX_RUN_SPEED = 248.0
+JUMP_VELOCITY = -415.0
+SPRING_BOUNCE_VELOCITY = -535.0
+COYOTE_TIME_SEC = 0.10
+JUMP_BUFFER_SEC = 0.11
+
+
+@dataclass
+class PhysicsEvents:
+    """Gameplay events emitted by a single physics tick."""
+
+    jumped: bool = False
+    bounced_block: Optional[AppBlock] = None
+    hit_boxes: List[MysteryBox] = None  # type: ignore[assignment]
+    landed: bool = False
+
+    def __post_init__(self) -> None:
+        if self.hit_boxes is None:
+            self.hit_boxes = []
+
+
+def step_hero_physics(
+    hero: HeroState,
+    snapshot: TaskbarSnapshot,
+    boxes: List[MysteryBox],
+    dt: float,
+    move_dir: int,
+    jump_held: bool,
+    jump_just_pressed: bool,
+) -> PhysicsEvents:
+    """Advance hero kinematics by dt seconds against live taskbar platforms and mystery boxes."""
+    events = PhysicsEvents()
+    dt = max(0.001, min(0.05, float(dt)))
+
+    was_on_ground = hero.on_ground
+
+    # Timers
+    if hero.on_ground:
+        hero.coyote_timer = COYOTE_TIME_SEC
+    else:
+        hero.coyote_timer = max(0.0, hero.coyote_timer - dt)
+
+    if jump_just_pressed:
+        hero.jump_buffer_timer = JUMP_BUFFER_SEC
+    else:
+        hero.jump_buffer_timer = max(0.0, hero.jump_buffer_timer - dt)
+
+    if hero.invuln_timer > 0.0:
+        hero.invuln_timer = max(0.0, hero.invuln_timer - dt)
+
+    # Horizontal velocity
+    accel = MOVE_ACCEL if hero.on_ground else AIR_ACCEL
+    if move_dir != 0:
+        hero.facing = 1 if move_dir > 0 else -1
+        hero.vx += move_dir * accel * dt
+        hero.vx = max(-MAX_RUN_SPEED, min(MAX_RUN_SPEED, hero.vx))
+    else:
+        drag = GROUND_FRICTION if hero.on_ground else AIR_DRAG
+        if abs(hero.vx) <= drag * dt:
+            hero.vx = 0.0
+        else:
+            hero.vx -= (1.0 if hero.vx > 0 else -1.0) * drag * dt
+
+    # Buffered + coyote jump execution
+    if hero.jump_buffer_timer > 0.0 and hero.coyote_timer > 0.0:
+        hero.vy = JUMP_VELOCITY
+        hero.on_ground = False
+        hero.standing_block_id = None
+        hero.coyote_timer = 0.0
+        hero.jump_buffer_timer = 0.0
+        events.jumped = True
+
+    # Variable jump height when player releases jump key early
+    if not jump_held and hero.vy < -170.0:
+        hero.vy *= 0.82
+
+    # Gravity
+    hero.vy = min(MAX_FALL_SPEED, hero.vy + GRAVITY * dt)
+
+    prev_bottom = hero.y + hero.height
+    prev_top = hero.y
+
+    # Integrate horizontal & clamp to safe play bounds (never overlap System Tray clock)
+    hero.x += hero.vx * dt
+    min_x = snapshot.play_left
+    max_x = max(min_x, snapshot.play_right - hero.width)
+    if hero.x < min_x:
+        hero.x = min_x
+        hero.vx = 0.0
+    elif hero.x > max_x:
+        hero.x = max_x
+        hero.vx = 0.0
+
+    # Integrate vertical & keep inside overlay ceiling
+    hero.y += hero.vy * dt
+    if hero.y < 6.0:
+        hero.y = 6.0
+        if hero.vy < 0.0:
+            hero.vy = 0.0
+
+    # Head-bump check against floating '?' Mystery Boxes
+    if hero.vy < 0.0:
+        h_rect = hero.rect
+        for box in boxes:
+            b_rect = box.rect
+            if (
+                h_rect.right > b_rect.left + 3.0
+                and h_rect.left < b_rect.right - 3.0
+                and prev_top >= b_rect.bottom - 5.0
+                and h_rect.top <= b_rect.bottom
+            ):
+                hero.y = b_rect.bottom
+                hero.vy = 45.0
+                if not box.hit:
+                    box.hit = True
+                    box.bump_timer = 1.0
+                    events.hit_boxes.append(box)
+                break
+
+    # Landing resolution: one-way platforms (running/pinned taskbar icons + mystery boxes) & taskbar ground
+    hero.on_ground = False
+    hero.standing_block_id = None
+    cur_bottom = hero.y + hero.height
+    hero_left = hero.x + 3.0
+    hero_right = hero.x + hero.width - 3.0
+
+    if hero.vy >= 0.0:
+        # 1. Check landing on top of floating mystery boxes
+        for box in boxes:
+            b_rect = box.rect
+            if (
+                hero_right > b_rect.left + 2.0
+                and hero_left < b_rect.right - 2.0
+                and prev_bottom <= b_rect.top + 6.0
+                and cur_bottom >= b_rect.top
+            ):
+                hero.y = b_rect.top - hero.height
+                hero.vy = 0.0
+                hero.on_ground = True
+                cur_bottom = hero.y + hero.height
+                break
+
+        # 2. Check landing on real Taskbar app icon blocks
+        if not hero.on_ground:
+            for blk in snapshot.blocks:
+                r = blk.rect
+                if (
+                    hero_right > r.left + 2.0
+                    and hero_left < r.right - 2.0
+                    and prev_bottom <= r.top + 7.0
+                    and cur_bottom >= r.top
+                ):
+                    hero.y = r.top - hero.height
+                    if blk.kind == PlatformKind.RUNNING_SPRING and not was_on_ground:
+                        # Running app icons act as bouncy spring pads!
+                        hero.vy = SPRING_BOUNCE_VELOCITY
+                        hero.on_ground = False
+                        hero.standing_block_id = None
+                        blk.bounce_anim = 1.0
+                        events.bounced_block = blk
+                    else:
+                        hero.vy = 0.0
+                        hero.on_ground = True
+                        hero.standing_block_id = blk.block_id
+                        if not was_on_ground:
+                            blk.bounce_anim = 0.55
+                    cur_bottom = hero.y + hero.height
+                    break
+
+        # 3. Check taskbar floor (ground_y)
+        if not hero.on_ground and cur_bottom >= snapshot.ground_y:
+            hero.y = snapshot.ground_y - hero.height
+            hero.vy = 0.0
+            hero.on_ground = True
+            hero.standing_block_id = None
+
+    if hero.on_ground and not was_on_ground:
+        events.landed = True
+
+    hero.anim_time += dt
+    return events
