@@ -15,7 +15,9 @@ AIR_ACCEL = 1350.0
 GROUND_FRICTION = 1750.0
 AIR_DRAG = 420.0
 MAX_RUN_SPEED = 248.0
+BOOST_RUN_SPEED = 328.0
 JUMP_VELOCITY = -415.0
+DOUBLE_JUMP_VELOCITY = -365.0
 SPRING_BOUNCE_VELOCITY = -535.0
 COYOTE_TIME_SEC = 0.10
 JUMP_BUFFER_SEC = 0.11
@@ -26,6 +28,7 @@ class PhysicsEvents:
     """Gameplay events emitted by a single physics tick."""
 
     jumped: bool = False
+    double_jumped: bool = False
     bounced_block: Optional[AppBlock] = None
     hit_boxes: List[MysteryBox] = None  # type: ignore[assignment]
     landed: bool = False
@@ -53,6 +56,7 @@ def step_hero_physics(
     # Timers
     if hero.on_ground:
         hero.coyote_timer = COYOTE_TIME_SEC
+        hero.jumps_remaining = 2
     else:
         hero.coyote_timer = max(0.0, hero.coyote_timer - dt)
 
@@ -63,13 +67,16 @@ def step_hero_physics(
 
     if hero.invuln_timer > 0.0:
         hero.invuln_timer = max(0.0, hero.invuln_timer - dt)
+    if hero.speed_boost_timer > 0.0:
+        hero.speed_boost_timer = max(0.0, hero.speed_boost_timer - dt)
 
-    # Horizontal velocity
+    # Horizontal velocity (faster when Coffee Speed Boost is active)
+    max_spd = BOOST_RUN_SPEED if hero.speed_boost_timer > 0.0 else MAX_RUN_SPEED
     accel = MOVE_ACCEL if hero.on_ground else AIR_ACCEL
     if move_dir != 0:
         hero.facing = 1 if move_dir > 0 else -1
         hero.vx += move_dir * accel * dt
-        hero.vx = max(-MAX_RUN_SPEED, min(MAX_RUN_SPEED, hero.vx))
+        hero.vx = max(-max_spd, min(max_spd, hero.vx))
     else:
         drag = GROUND_FRICTION if hero.on_ground else AIR_DRAG
         if abs(hero.vx) <= drag * dt:
@@ -77,14 +84,20 @@ def step_hero_physics(
         else:
             hero.vx -= (1.0 if hero.vx > 0 else -1.0) * drag * dt
 
-    # Buffered + coyote jump execution
+    # Buffered + coyote jump execution, OR mid-air double jump
     if hero.jump_buffer_timer > 0.0 and hero.coyote_timer > 0.0:
         hero.vy = JUMP_VELOCITY
         hero.on_ground = False
         hero.standing_block_id = None
+        hero.jumps_remaining = 1
         hero.coyote_timer = 0.0
         hero.jump_buffer_timer = 0.0
         events.jumped = True
+    elif jump_just_pressed and not hero.on_ground and hero.jumps_remaining > 0:
+        hero.vy = DOUBLE_JUMP_VELOCITY
+        hero.jumps_remaining = 0
+        hero.jump_buffer_timer = 0.0
+        events.double_jumped = True
 
     # Variable jump height when player releases jump key early
     if not jump_held and hero.vy < -170.0:
@@ -182,10 +195,11 @@ def step_hero_physics(
                 ):
                     hero.y = r.top - hero.height
                     if blk.kind == PlatformKind.RUNNING_SPRING and not was_on_ground:
-                        # Running app icons act as bouncy spring pads!
+                        # Running app icons act as bouncy spring pads and refresh mid-air jump!
                         hero.vy = SPRING_BOUNCE_VELOCITY
                         hero.on_ground = False
                         hero.standing_block_id = None
+                        hero.jumps_remaining = 1
                         blk.bounce_anim = 1.0
                         events.bounced_block = blk
                     else:

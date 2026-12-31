@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from runner.game.physics import SPRING_BOUNCE_VELOCITY, step_hero_physics
+from runner.game.physics import (
+    BOOST_RUN_SPEED,
+    DOUBLE_JUMP_VELOCITY,
+    MAX_RUN_SPEED,
+    SPRING_BOUNCE_VELOCITY,
+    step_hero_physics,
+)
 from runner.game.world_types import (
     AppBlock,
     HeroState,
@@ -119,3 +125,32 @@ def test_mystery_box_is_solid_on_all_four_sides_and_never_tunnels_on_spring_jump
     assert box in ev.hit_boxes
     assert hero_fast.y >= box.rect.bottom - 6.0  # stopped below box, not teleported above
     assert hero_fast.vy > 0.0
+
+
+def test_double_jump_and_coffee_speed_boost() -> None:
+    snap = _make_snapshot()
+    hero = HeroState(x=100.0, y=snap.ground_y - 24.0, on_ground=True)
+
+    # First jump from ground
+    ev1 = step_hero_physics(hero, snap, [], dt=0.016, move_dir=0, jump_held=True, jump_just_pressed=True)
+    assert ev1.jumped is True
+    assert ev1.double_jumped is False
+    assert hero.jumps_remaining == 1
+
+    # Advance into mid-air, then trigger double jump once
+    step_hero_physics(hero, snap, [], dt=0.05, move_dir=0, jump_held=True, jump_just_pressed=False)
+    ev2 = step_hero_physics(hero, snap, [], dt=0.016, move_dir=0, jump_held=True, jump_just_pressed=True)
+    assert ev2.double_jumped is True
+    assert hero.vy <= DOUBLE_JUMP_VELOCITY + 30.0
+    assert hero.jumps_remaining == 0
+
+    # A third mid-air press must NOT trigger another jump
+    ev3 = step_hero_physics(hero, snap, [], dt=0.016, move_dir=0, jump_held=True, jump_just_pressed=True)
+    assert ev3.double_jumped is False
+
+    # Coffee speed boost allows running faster than MAX_RUN_SPEED
+    hero_boost = HeroState(x=100.0, y=snap.ground_y - 24.0, on_ground=True, speed_boost_timer=5.0)
+    for _ in range(30):
+        step_hero_physics(hero_boost, snap, [], dt=0.02, move_dir=1, jump_held=False, jump_just_pressed=False)
+    assert hero_boost.vx > MAX_RUN_SPEED
+    assert hero_boost.vx <= BOOST_RUN_SPEED + 0.01

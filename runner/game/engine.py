@@ -14,6 +14,7 @@ from runner.game.world_types import (
     AppBlock,
     CoinEntity,
     EnemyEntity,
+    FinishFlag,
     FloatingText,
     GameMode,
     HeroCharacter,
@@ -23,6 +24,9 @@ from runner.game.world_types import (
     PlatformKind,
     TaskbarSnapshot,
 )
+
+
+MAX_HEARTS = 3
 
 
 class TaskbarGameEngine:
@@ -43,6 +47,8 @@ class TaskbarGameEngine:
         self.mode: GameMode = GameMode.CHILL
         self.character: HeroCharacter = HeroCharacter(config.character)
         self.stage: int = 1
+        self.hearts: int = MAX_HEARTS
+        self.game_over: bool = False
         self.stage_coins_total: int = 0
         self.stage_coins_collected: int = 0
         self.score: int = 0
@@ -56,6 +62,7 @@ class TaskbarGameEngine:
         self.coins: List[CoinEntity] = []
         self.boxes: List[MysteryBox] = []
         self.enemies: List[EnemyEntity] = []
+        self.finish_flag: Optional[FinishFlag] = None
         self.particles: List[Particle] = []
         self.popups: List[FloatingText] = []
 
@@ -93,6 +100,20 @@ class TaskbarGameEngine:
 
     def notify_jump_pressed(self) -> None:
         self._pending_jump_edge = True
+
+    def restart_run(self) -> None:
+        """Restart cleanly from Stage 1 with full hearts (triggered by Space on Game Over)."""
+        self.stage = 1
+        self.hearts = MAX_HEARTS
+        self.score = 0
+        self.combo = 0
+        self.game_over = False
+        self.hero.shield_active = False
+        self.hero.speed_boost_timer = 0.0
+        self.hero.invuln_timer = 0.8
+        self.hero.vx = 0.0
+        self.hero.vy = 0.0
+        self._setup_stage(1)
 
     def reset_high_score(self) -> None:
         self.high_score = 0
@@ -211,6 +232,11 @@ class TaskbarGameEngine:
         jump_edge = self._pending_jump_edge
         self._pending_jump_edge = False
 
+        if self.game_over:
+            if jump_edge:
+                self.restart_run()
+            return
+
         events = step_hero_physics(
             self.hero,
             self.snapshot,
@@ -224,6 +250,9 @@ class TaskbarGameEngine:
         if events.jumped:
             self.sfx.play("jump")
             self._spawn_particles(self.hero.x + self.hero.width * 0.5, self.hero.y + self.hero.height, "#CBD5E1", count=4)
+        elif events.double_jumped:
+            self.sfx.play("jump")
+            self._spawn_particles(self.hero.x + self.hero.width * 0.5, self.hero.y + self.hero.height, "#F8FAFC", count=7)
 
         if events.bounced_block is not None:
             self.sfx.play("bounce")
@@ -237,13 +266,19 @@ class TaskbarGameEngine:
             self._spawn_particles(box.x + box.size * 0.5, box.y, "#FBBF24", count=10)
             bonus = 25 + min(50, self.combo * 5)
             self._add_score(bonus, box.x, box.y - 10.0, f"+{bonus} BONUS", "#FBBF24")
-            # Pop a bonus coffee cup above the box (optional extra points, doesn't block stage clear)
+            # Pop a power-up above the '?' box: Heart if hurt, Shield if unshielded, else Speed Coffee
+            if self.hearts < MAX_HEARTS and random.random() < 0.55:
+                drop_kind = "heart"
+            elif not self.hero.shield_active and random.random() < 0.45:
+                drop_kind = "shield"
+            else:
+                drop_kind = "coffee"
             self.coins.append(
                 CoinEntity(
                     x=box.x + box.size * 0.5,
                     y=max(18.0, box.y - 22.0),
                     value=20,
-                    kind="coffee",
+                    kind=drop_kind,
                     is_stage_coin=False,
                 )
             )
@@ -253,7 +288,7 @@ class TaskbarGameEngine:
             if box.bump_timer > 0.0:
                 box.bump_timer = max(0.0, box.bump_timer - dt * 4.5)
 
-        # Collect coins & coffee
+        # Collect coins & power-ups (coffee speed boost / heart heal / shield)
         h_rect = self.hero.rect
         for coin in self.coins:
             coin.bob_phase += dt * 4.5
@@ -262,10 +297,22 @@ class TaskbarGameEngine:
                 if coin.is_stage_coin:
                     self.stage_coins_collected += 1
                 self.sfx.play("coin")
-                color = "#FDE047" if coin.kind == "coin" else "#F97316"
-                self._spawn_particles(coin.x, coin.y, color, count=6)
-                lbl = f"+{coin.value} CA PHE" if coin.kind == "coffee" else f"+{coin.value}"
-                self._add_score(coin.value, coin.x - 8.0, coin.y - 10.0, lbl, color)
+                if coin.kind == "coffee":
+                    self.hero.speed_boost_timer = 6.0
+                    self._spawn_particles(coin.x, coin.y, "#F97316", count=8)
+                    self._add_score(coin.value, coin.x - 12.0, coin.y - 10.0, "TURBO CA PHE!", "#F97316")
+                elif coin.kind == "heart":
+                    if self.hearts < MAX_HEARTS:
+                        self.hearts += 1
+                    self._spawn_particles(coin.x, coin.y, "#FB7185", count=8)
+                    self._add_score(coin.value, coin.x - 8.0, coin.y - 10.0, "+1 TIM!", "#FB7185")
+                elif coin.kind == "shield":
+                    self.hero.shield_active = True
+                    self._spawn_particles(coin.x, coin.y, "#38BDF8", count=9)
+                    self._add_score(coin.value, coin.x - 10.0, coin.y - 10.0, "KHIEN +1!", "#38BDF8")
+                else:
+                    self._spawn_particles(coin.x, coin.y, "#FDE047", count=6)
+                    self._add_score(coin.value, coin.x - 8.0, coin.y - 10.0, f"+{coin.value}", "#FDE047")
         self.coins = [c for c in self.coins if not c.collected]
 
         # Update & resolve enemies (Bug / Deadline)
@@ -290,6 +337,7 @@ class TaskbarGameEngine:
                     enemy.alive = False
                     enemy.squish_timer = 0.35
                     self.hero.vy = -310.0
+                    self.hero.jumps_remaining = 1
                     self.combo += 1
                     pts = 30 * min(4, self.combo)
                     self.sfx.play("stomp")
@@ -298,37 +346,65 @@ class TaskbarGameEngine:
                     tag = "DEADLINE CLEAR!" if enemy.kind == "deadline" else f"BUG FIXED x{self.combo}"
                     self._add_score(pts, enemy.x - 14.0, enemy.y - 12.0, f"{tag} +{pts}", col)
                 elif self.hero.invuln_timer <= 0.0:
-                    # Gentle office-friendly knockback (no disruptive Game Over dialog)
-                    self.combo = 0
-                    self.hero.invuln_timer = 1.4
+                    self.hero.invuln_timer = 1.5
                     self.hero.vy = -240.0
                     self.hero.vx = -170.0 if self.hero.rect.cx < enemy.rect.cx else 170.0
-                    self.sfx.play("hurt")
-                    self._spawn_particles(self.hero.rect.cx, self.hero.rect.cy, "#F87171", count=8)
-                    self._spawn_popup(self.hero.x - 6.0, self.hero.y - 12.0, "OOPS!", "#F87171")
+                    if self.hero.shield_active:
+                        self.hero.shield_active = False
+                        self.sfx.play("bounce")
+                        self._spawn_particles(self.hero.rect.cx, self.hero.rect.cy, "#38BDF8", count=10)
+                        self._spawn_popup(self.hero.x - 12.0, self.hero.y - 12.0, "KHIEN DO!", "#38BDF8")
+                    else:
+                        self.combo = 0
+                        self.hearts = max(0, self.hearts - 1)
+                        self.sfx.play("hurt")
+                        self._spawn_particles(self.hero.rect.cx, self.hero.rect.cy, "#F87171", count=9)
+                        if self.hearts <= 0:
+                            self.game_over = True
+                            self.hero.vx = 0.0
+                            self.hero.vy = 0.0
+                            self._spawn_popup(self.hero.x - 20.0, self.hero.y - 16.0, "GAME OVER!", "#F87171")
+                        else:
+                            self._spawn_popup(self.hero.x - 6.0, self.hero.y - 12.0, "-1 TIM!", "#F87171")
 
         self.enemies = [e for e in self.enemies if e.alive or e.squish_timer > 0.0]
 
-        # Stage progression: ONLY advance to the next stage once ALL stage coins are collected!
+        # Stage progression: collect ALL stage coins -> Finish Flag pops up -> touch Flag to clear Stage!
         if self._stage_clear_timer > 0.0:
             self._stage_clear_timer -= dt
             if self._stage_clear_timer <= 0.0:
                 self.stage += 1
                 self._setup_stage(self.stage)
         elif self._stage_initialized and self.remaining_stage_coins() == 0:
-            clear_bonus = 50 * self.stage
-            self.sfx.play("clear")
-            self._add_score(
-                clear_bonus,
-                max(self.snapshot.play_left + 20.0, self.hero.x - 36.0),
-                max(22.0, self.hero.y - 20.0),
-                f"STAGE {self.stage} CLEAR! +{clear_bonus}",
-                "#4ADE80",
-            )
-            self._spawn_particles(self.hero.x + self.hero.width * 0.5, self.hero.y, "#4ADE80", count=14)
-            self._spawn_particles(self.hero.x + self.hero.width * 0.5, self.hero.y, "#FACC15", count=12)
-            self.enemies.clear()
-            self._stage_clear_timer = 1.35
+            if self.finish_flag is None:
+                play_mid = (self.snapshot.play_left + self.snapshot.play_right) * 0.5
+                fx = (self.snapshot.play_right - 34.0) if self.hero.x < play_mid else (self.snapshot.play_left + 26.0)
+                self.finish_flag = FinishFlag(x=fx, ground_y=self.snapshot.ground_y)
+                self.sfx.play("box")
+                self._spawn_particles(fx, self.snapshot.ground_y - 24.0, "#4ADE80", count=12)
+                self._spawn_popup(
+                    max(self.snapshot.play_left + 12.0, fx - 32.0),
+                    self.snapshot.ground_y - 68.0,
+                    "CHAM CO DICH!",
+                    "#4ADE80",
+                )
+            else:
+                self.finish_flag.raise_anim = min(1.0, self.finish_flag.raise_anim + dt * 3.5)
+                if not self.finish_flag.reached and h_rect.intersects(self.finish_flag.rect):
+                    self.finish_flag.reached = True
+                    clear_bonus = 50 * self.stage
+                    self.sfx.play("clear")
+                    self._add_score(
+                        clear_bonus,
+                        max(self.snapshot.play_left + 20.0, self.finish_flag.x - 44.0),
+                        max(20.0, self.snapshot.ground_y - 72.0),
+                        f"STAGE {self.stage} CLEAR! +{clear_bonus}",
+                        "#4ADE80",
+                    )
+                    self._spawn_particles(self.finish_flag.x, self.snapshot.ground_y - 44.0, "#4ADE80", count=14)
+                    self._spawn_particles(self.finish_flag.x, self.snapshot.ground_y - 44.0, "#FACC15", count=12)
+                    self.enemies.clear()
+                    self._stage_clear_timer = 1.35
 
     def remaining_stage_coins(self) -> int:
         return sum(1 for c in self.coins if c.is_stage_coin and not c.collected)
@@ -337,6 +413,7 @@ class TaskbarGameEngine:
         """Build a complete, clearable stage across the live taskbar (coins + '?' boxes + enemies)."""
         self._stage_initialized = True
         self._stage_clear_timer = 0.0
+        self.finish_flag = None
         self.coins.clear()
         self.boxes.clear()
         self.enemies.clear()

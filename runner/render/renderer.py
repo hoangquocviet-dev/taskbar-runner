@@ -56,6 +56,7 @@ class TaskbarRenderer:
             self._draw_mystery_boxes(painter, engine)
             self._draw_coins(painter, engine)
             self._draw_enemies(painter, engine)
+            self._draw_finish_flag(painter, engine)
 
         # 2. Hero character (always visible in CHILL & PLAY)
         self._draw_hero(painter, engine)
@@ -114,12 +115,49 @@ class TaskbarRenderer:
             cx = coin.x
             cy = coin.y + bob
             if coin.kind == "coffee":
-                # Cute pixel coffee cup
+                # Cute pixel coffee cup (speed boost)
                 painter.fillRect(QRectF(cx - 5, cy - 4, 10, 10), QColor("#F97316"))
                 painter.fillRect(QRectF(cx - 4, cy - 3, 8, 3), QColor("#FED7AA"))
                 painter.fillRect(QRectF(cx + 5, cy - 2, 3, 5), QColor("#EA580C"))
                 painter.fillRect(QRectF(cx - 3, cy - 8, 2, 3), QColor(255, 255, 255, 190))
                 painter.fillRect(QRectF(cx + 1, cy - 9, 2, 3), QColor(255, 255, 255, 190))
+            elif coin.kind == "heart":
+                # Pixel heart (+1 HP)
+                heart_mat = [
+                    ".RR.RR.",
+                    "RRLRRLR",
+                    "RRRRRRR",
+                    ".RRRRR.",
+                    "..RRR..",
+                    "...R...",
+                ]
+                _draw_pixel_matrix(
+                    painter,
+                    heart_mat,
+                    {"R": "#F43F5E", "L": "#FDA4AF"},
+                    cx - 7.0,
+                    cy - 6.0,
+                    pixel_size=2.0,
+                )
+            elif coin.kind == "shield":
+                # Pixel cyan shield (1-hit absorb)
+                shield_mat = [
+                    ".BBBBB.",
+                    "BLWWBBB",
+                    "BLWBBBB",
+                    "BBBBBBB",
+                    ".BBBBB.",
+                    "..BBB..",
+                    "...B...",
+                ]
+                _draw_pixel_matrix(
+                    painter,
+                    shield_mat,
+                    {"B": "#38BDF8", "L": "#7DD3FC", "W": "#E0F2FE"},
+                    cx - 7.0,
+                    cy - 7.0,
+                    pixel_size=2.0,
+                )
             else:
                 # Golden spinning pixel coin
                 spin_w = max(3.0, abs(math.cos(coin.bob_phase * 0.9)) * 10.0)
@@ -128,6 +166,25 @@ class TaskbarRenderer:
                 painter.drawRect(QRectF(cx - spin_w * 0.5, cy - 6.0, spin_w, 12.0))
                 if spin_w > 6.0:
                     painter.fillRect(QRectF(cx - 1.0, cy - 3.0, 2.0, 6.0), QColor("#FEF9C3"))
+
+    def _draw_finish_flag(self, painter: QPainter, engine: TaskbarGameEngine) -> None:
+        flag = engine.finish_flag
+        if flag is None:
+            return
+        cur_h = max(8.0, flag.height * max(0.15, flag.raise_anim))
+        top_y = flag.ground_y - cur_h
+        # Pole base & shaft
+        painter.fillRect(QRectF(flag.x - 4.0, flag.ground_y - 4.0, 10.0, 4.0), QColor("#475569"))
+        painter.fillRect(QRectF(flag.x - 1.0, top_y, 3.0, cur_h), QColor("#E2E8F0"))
+        # Golden finial cap
+        painter.fillRect(QRectF(flag.x - 3.0, top_y - 4.0, 7.0, 5.0), QColor("#FACC15"))
+        # Waving pennant
+        wave = 1.5 * math.sin(engine._time * 8.0)
+        pennant_col = QColor("#FACC15") if flag.reached else QColor("#22C55E")
+        accent_col = QColor("#FEF08A") if flag.reached else QColor("#86EFAC")
+        painter.fillRect(QRectF(flag.x + 2.0, top_y + 2.0, 18.0, 12.0), pennant_col)
+        painter.fillRect(QRectF(flag.x + 18.0, top_y + 4.0 + wave * 0.5, 6.0, 8.0), pennant_col)
+        painter.fillRect(QRectF(flag.x + 5.0, top_y + 5.0, 9.0, 3.0), accent_col)
 
     def _draw_enemies(self, painter: QPainter, engine: TaskbarGameEngine) -> None:
         for enemy in engine.enemies:
@@ -172,7 +229,27 @@ class TaskbarRenderer:
             QRectF(hero.x + 4.0, hero.y + hero.height - 2.0, hero.width - 8.0, 2.5),
             QColor(0, 0, 0, 95),
         )
+        # Coffee speed-boost trail pixels behind hero
+        if hero.speed_boost_timer > 0.0 and abs(hero.vx) > 20.0:
+            trail_dir = -1.0 if hero.vx > 0 else 1.0
+            for idx, (ox, oy, sz) in enumerate(((4.0, 6.0, 4.0), (9.0, 11.0, 3.0), (14.0, 15.0, 3.0))):
+                alpha = 180 - idx * 45
+                painter.fillRect(
+                    QRectF(
+                        hero.x + (hero.width * 0.5) + trail_dir * (10.0 + ox),
+                        hero.y + oy + math.sin(engine._time * 24.0 + idx) * 1.5,
+                        sz,
+                        sz,
+                    ),
+                    QColor(249, 115, 22, alpha),
+                )
         _draw_pixel_matrix(painter, mat, pal, hero.x, hero.y, pixel_size=2.0, flip_x=(hero.facing < 0))
+
+        # Cyan shield halo border when Shield power-up is active
+        if hero.shield_active:
+            pulse = 0.65 + 0.35 * math.sin(engine._time * 6.0)
+            painter.setPen(QPen(QColor(56, 189, 248, int(220 * pulse)), 1.5))
+            painter.drawRect(QRectF(hero.x - 2.0, hero.y - 2.0, hero.width + 4.0, hero.height + 4.0))
 
         # Tiny 'zZz' floating when napping in CHILL mode
         if engine.mode == GameMode.CHILL and hero.chill_state == "nap" and abs(hero.vx) < 2.0:
@@ -218,7 +295,21 @@ class TaskbarRenderer:
             )
             return
 
-        hud_w = 316.0
+        if engine.game_over:
+            hud_w = 324.0
+            hud_h = 22.0
+            x = max(8.0, engine.snapshot.play_right - hud_w - 6.0)
+            y = 8.0
+            painter.fillRect(QRectF(x, y, hud_w, hud_h), QColor(69, 10, 10, 215))
+            painter.setPen(QPen(QColor(248, 113, 113, 220), 1))
+            painter.drawRect(QRectF(x, y, hud_w, hud_h))
+            painter.setFont(self._hud_font)
+            painter.setPen(QColor("#FEE2E2"))
+            label = f"GAME OVER | {engine.score:04d} | HI {engine.high_score:04d} | Space: Choi lai"
+            painter.drawText(QRectF(x + 6, y, hud_w - 12, hud_h), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, label)
+            return
+
+        hud_w = 376.0
         hud_h = 22.0
         x = max(8.0, engine.snapshot.play_right - hud_w - 6.0)
         y = 8.0
@@ -229,8 +320,10 @@ class TaskbarRenderer:
         painter.setFont(self._hud_font)
         painter.setPen(QColor("#F8FAFC"))
         combo_txt = f" x{engine.combo}" if engine.combo > 1 else ""
+        goal_txt = "CO DICH!" if engine.finish_flag is not None else f"XU {engine.stage_coins_collected}/{engine.stage_coins_total}"
+        shield_txt = "+S" if engine.hero.shield_active else ""
         label = (
-            f"S{engine.stage} | XU {engine.stage_coins_collected}/{engine.stage_coins_total}"
+            f"HP:{engine.hearts}/3{shield_txt} | S{engine.stage} | {goal_txt}"
             f" | {engine.score:04d}{combo_txt} | HI {engine.high_score:04d} | Esc"
         )
         painter.drawText(QRectF(x + 6, y, hud_w - 12, hud_h), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, label)

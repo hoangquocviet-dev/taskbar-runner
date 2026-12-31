@@ -126,9 +126,12 @@ class HeroState:
     facing: int = 1  # 1 = right, -1 = left
     on_ground: bool = True
     standing_block_id: Optional[str] = None
+    jumps_remaining: int = 2  # Ground jump + 1 mid-air double jump
     coyote_timer: float = 0.0
     jump_buffer_timer: float = 0.0
     invuln_timer: float = 0.0
+    speed_boost_timer: float = 0.0
+    shield_active: bool = False
     anim_time: float = 0.0
     chill_state: str = "walk"  # "walk", "sit", "nap"
     chill_timer: float = 3.0
@@ -148,13 +151,28 @@ class CoinEntity:
     radius: float = 7.0
     value: int = 10
     bob_phase: float = 0.0
-    kind: str = "coin"  # "coin" or "coffee"
+    kind: str = "coin"  # "coin", "coffee", "heart", "shield"
     is_stage_coin: bool = True  # Must collect all stage coins to advance to next stage
     collected: bool = False
 
     @property
     def rect(self) -> Rect:
         return Rect(self.x - self.radius, self.y - self.radius, self.x + self.radius, self.y + self.radius)
+
+
+@dataclass
+class FinishFlag:
+    """Goal flag raised on the opposite end of the taskbar once all stage coins are collected."""
+
+    x: float
+    ground_y: float
+    height: float = 54.0
+    reached: bool = False
+    raise_anim: float = 0.0
+
+    @property
+    def rect(self) -> Rect:
+        return Rect(self.x - 10.0, self.ground_y - self.height, self.x + 14.0, self.ground_y)
 
 
 @dataclass
